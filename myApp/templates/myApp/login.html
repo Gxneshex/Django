@@ -1,0 +1,124 @@
+{% extends 'myApp/base.html' %}
+
+{% block title %}Login & Verify - myApp{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card border-0 shadow rounded-3 overflow-hidden">
+            <div class="p-4 text-white text-center" style="background: linear-gradient(90deg, #6f42c1, #0d6efd);">
+                <h3 class="fw-bold mb-0">Firebase Auth</h3>
+                <small>Sign in or verify your email</small>
+            </div>
+
+            <div class="card-body p-4 bg-white">
+                <div id="alert-box" class="alert d-none py-2"></div>
+
+                <form id="auth-form">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Email Address</label>
+                        <input type="email" id="email" class="form-control" placeholder="name@example.com" required>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">Password</label>
+                        <input type="password" id="password" class="form-control" placeholder="At least 6 characters" required>
+                    </div>
+
+                    <button type="button" id="login-btn" class="btn btn-primary w-100 fw-bold py-2 mb-2">
+                        Login
+                    </button>
+                    <button type="button" id="signup-btn" class="btn btn-outline-success w-100 fw-bold py-2">
+                        Create Account & Send Verification Email
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Firebase Web SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+  const authModuleUrl = ["https://www.gstatic.com", "firebasejs", "13.5.1", "firebase-auth.js"].join("/");
+  const { 
+    getAuth, 
+    createUserWithEmailAndPassword, 
+    signInWithEmailAndPassword, 
+    sendEmailVerification 
+  } = await import(authModuleUrl);
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCYvm3BBpwN6Z2aGVXgEhCmL3ReL1gpHhI",
+    authDomain: "myproject-f45f0.firebaseapp.com",
+    projectId: "myproject-f45f0",
+    storageBucket: "myproject-f45f0.firebasestorage.app",
+    messagingSenderId: "874461260178",
+    appId: "1:874461260178:web:03fd39a23c7046d9b3394b",
+    measurementId: "G-MZPE655H6X"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const alertBox = document.getElementById("alert-box");
+
+  function showMessage(msg, type) {
+    alertBox.textContent = msg;
+    alertBox.className = `alert alert-${type} py-2`;
+  }
+
+  // 1. Register new user and send Firebase verification link
+  document.getElementById("signup-btn").addEventListener("click", async () => {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    if (!email || !password) {
+      showMessage("Please enter both an email and password.", "warning");
+      return;
+    }
+
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      await sendEmailVerification(userCredential.user);
+      showMessage("Verification email sent! Check your inbox, click the link, then click Login.", "success");
+    } catch (error) {
+      showMessage(error.message, "danger");
+    }
+  });
+
+  // 2. Sign in and verify email status with your Django backend
+  document.getElementById("login-btn").addEventListener("click", async () => {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    if (!email || !password) {
+      showMessage("Please enter both an email and password.", "warning");
+      return;
+    }
+
+    try {
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const idToken = await userCredential.user.getIdToken(true);
+
+      const response = await fetch("{% url 'firebase_verify' %}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": "{{ csrf_token }}"
+        },
+        body: JSON.stringify({ idToken: idToken })
+      });
+
+      const data = await response.json();
+      if (data.status === "success") {
+        window.location.href = "{% url 'home' %}";
+      } else {
+        showMessage(data.message, "warning");
+      }
+    } catch (error) {
+      showMessage(error.message, "danger");
+    }
+  });
+</script>
+{% endblock %}
